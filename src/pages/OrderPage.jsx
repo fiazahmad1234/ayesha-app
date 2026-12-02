@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Package, ShoppingBag } from "lucide-react";
 import { menuItems } from "../data/menuData";
+import { addOrderToArray } from "../data/ordersStore";
 
 export default function OrderPage() {
   const { id } = useParams();
@@ -13,16 +14,15 @@ export default function OrderPage() {
     items.find((item) => String(item.id) === String(id)) ||
     items[0] || {
       id: 1,
-      name: "Shoma Classic Blend",
-      packageType: "250g Pouch Pack",
-      price: 1450,
-      category: "Shoma",
+      name: "Deal 1 — Small Pizza & Reg. Drink",
+      packageType: "1 Small Pizza + 1 Reg. Drink",
+      price: 550,
+      category: "Deals",
       image:
-        "https://images.unsplash.com/photo-1559056199-641a0ac8b55f?auto=format&fit=crop&w=900&q=80",
-      description:
-        "Rich aroma and balanced roast packed in a resealable daily pouch.",
+        "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=900&q=80",
+      description: "1 Small Pizza paired with 1 Regular Drink.",
       details:
-        "Sealed for freshness with medium-dark roast notes, ideal for home espresso and morning brew.",
+        "Includes 1 Small Pizza and 1 Regular Drink from The Urban Cafe menu.",
     };
 
   const [quantity, setQuantity] = useState(1);
@@ -32,11 +32,11 @@ export default function OrderPage() {
     address: "",
     notes: "",
   });
-  const [orderPlaced, setOrderPlaced] = useState(false);
+  const [submittedOrder, setSubmittedOrder] = useState(null);
 
   useEffect(() => {
     setQuantity(1);
-    setOrderPlaced(false);
+    setSubmittedOrder(null);
   }, [selectedProduct.id]);
 
   const unitPrice = Number(selectedProduct.price) || 0;
@@ -49,26 +49,62 @@ export default function OrderPage() {
 
   const handlePlaceOrder = (e) => {
     e.preventDefault();
-    setOrderPlaced(true);
+    const orderRecord = {
+      orderNumber: `ORD-${Date.now().toString().slice(-6)}`,
+      placedAt: new Date().toLocaleString(),
+      product: {
+        id: selectedProduct.id,
+        name: selectedProduct.name,
+        category: selectedProduct.category,
+        packageType: selectedProduct.packageType || "",
+      },
+      quantity,
+      unitPrice,
+      totalAmount,
+      customer: { ...customer },
+    };
+
+    addOrderToArray(orderRecord);
+    setSubmittedOrder(orderRecord);
+  };
+
+  const handleNewOrder = () => {
+    setSubmittedOrder(null);
+    setQuantity(1);
+    setCustomer({
+      fullName: "",
+      phone: "",
+      address: "",
+      notes: "",
+    });
   };
 
   return (
     <div className="w-full min-h-screen bg-[#FAF8F5] text-[#1C1410] text-left">
       <section className="w-full bg-[#1C1410] text-white border-b border-amber-900/40">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <Link
+              to="/menu"
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-300 hover:text-amber-200 transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Menu
+            </Link>
+            <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+              Place Your Order
+            </h1>
+            <p className="mt-2 text-sm sm:text-base text-stone-300">
+              Select quantity and enter your delivery details to submit your order.
+            </p>
+          </div>
+
           <Link
-            to="/menu"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-300 hover:text-amber-200 transition"
+            to="/admin"
+            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-bold transition shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Menu
+            Admin Login
           </Link>
-          <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            Order Information &amp; Checkout
-          </h1>
-          <p className="mt-2 text-sm sm:text-base text-stone-300">
-            Complete details for your selected package and order submission.
-          </p>
         </div>
       </section>
 
@@ -137,7 +173,7 @@ export default function OrderPage() {
               </div>
 
               <div className="flex items-center justify-between text-base sm:text-lg font-extrabold text-[#1C1410]">
-                <span>Total Price</span>
+                <span>Total Amount</span>
                 <span className="text-amber-700">
                   Rs. {totalAmount.toLocaleString()}
                 </span>
@@ -146,23 +182,25 @@ export default function OrderPage() {
           </div>
 
           <div className="lg:col-span-6 bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs">
-            {orderPlaced ? (
+            {submittedOrder ? (
               <div className="py-10 text-center space-y-4">
                 <CheckCircle2 className="w-14 h-14 text-emerald-600 mx-auto" />
                 <h2 className="text-2xl font-extrabold text-[#1C1410]">
-                  Order Received
+                  Order Placed Successfully
                 </h2>
                 <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
-                  Shukriya <strong className="text-[#1C1410]">{customer.fullName}</strong>! Aapka order{" "}
-                  <strong className="text-[#1C1410]">
-                    {quantity} x {selectedProduct.name}
-                  </strong>{" "}
-                  total <strong className="text-amber-700">Rs. {totalAmount.toLocaleString()}</strong> ke sath darj ho gaya hai.
+                  Order <strong className="text-[#1C1410]">#{submittedOrder.orderNumber}</strong>{" "}
+                  for <strong className="text-[#1C1410]">{submittedOrder.customer.fullName}</strong>{" "}
+                  ({submittedOrder.quantity} × {submittedOrder.product.name} —{" "}
+                  <strong className="text-amber-700">
+                    Rs. {submittedOrder.totalAmount.toLocaleString()}
+                  </strong>
+                  ) store ho chuka hai.
                 </p>
                 <div className="pt-3 flex flex-wrap justify-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setOrderPlaced(false)}
+                    onClick={handleNewOrder}
                     className="px-5 py-2.5 rounded-xl bg-[#1C1410] text-white text-sm font-semibold hover:bg-amber-700 transition cursor-pointer"
                   >
                     Place Another Order
