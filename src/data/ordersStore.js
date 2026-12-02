@@ -1,48 +1,24 @@
-const LOCAL_FALLBACK_KEY = "urban_cafe_orders_browser_cache";
-const ORDERS_EVENT = "urban_cafe_orders_updated";
+const ORDERS_CHANGE_EVENT = "urban_cafe_memory_orders_changed";
 
-// Cross-browser (Firefox / Chrome / Incognito / Devices) ke liye apna shared endpoint URL yahan set karein
-// Example: "https://your-domain.com/api/orders" ya shared JSON endpoint
-const SHARED_ORDERS_API_URL = "";
+// Pure JavaScript Array jisme saare orders store honge
+export const ordersArray = [];
 
-function readBrowserCache() {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_FALLBACK_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
-    if (Array.isArray(parsed?.orders)) return parsed.orders;
-    return [];
-  } catch {
-    return [];
-  }
+function notifyListeners() {
+  window.dispatchEvent(
+    new CustomEvent(ORDERS_CHANGE_EVENT, { detail: [...ordersArray] })
+  );
 }
 
-function writeBrowserCache(ordersList) {
-  const safeList = Array.isArray(ordersList) ? ordersList : [];
-  try {
-    window.localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(safeList));
-  } catch {
-    // Ignore storage quota or restricted mode errors
-  }
-  window.dispatchEvent(new CustomEvent(ORDERS_EVENT, { detail: safeList }));
+export function getOrdersFromArray() {
+  return [...ordersArray];
 }
 
-function extractOrdersArray(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.orders)) return payload.orders;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.record?.orders)) return payload.record.orders;
-  if (Array.isArray(payload?.record)) return payload.record;
-  return [];
-}
-
-function normalizeOrder(orderData) {
-  const qty = Math.max(1, Number(orderData.quantity) || 1);
+export function addOrderToArray(orderData) {
+  const quantity = Math.max(1, Number(orderData.quantity) || 1);
   const unitPrice = Number(orderData.unitPrice) || 0;
-  const totalAmount = Number(orderData.totalAmount) || unitPrice * qty;
+  const totalAmount = Number(orderData.totalAmount) || unitPrice * quantity;
 
-  return {
+  const newOrder = {
     orderNumber:
       orderData.orderNumber ||
       `ORD-${Date.now().toString().slice(-6)}-${Math.floor(
@@ -55,7 +31,7 @@ function normalizeOrder(orderData) {
       category: orderData.product?.category || "Menu",
       packageType: orderData.product?.packageType || "",
     },
-    quantity: qty,
+    quantity,
     unitPrice,
     totalAmount,
     customer: {
@@ -65,94 +41,25 @@ function normalizeOrder(orderData) {
       notes: orderData.customer?.notes || "",
     },
   };
-}
 
-export async function getSharedOrders() {
-  if (!SHARED_ORDERS_API_URL) {
-    return readBrowserCache();
-  }
-
-  const response = await fetch(SHARED_ORDERS_API_URL, {
-    method: "GET",
-    cache: "no-store",
-    headers: {
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Orders fetch failed with status ${response.status}`);
-  }
-
-  const data = await response.json();
-  const list = extractOrdersArray(data);
-  writeBrowserCache(list);
-  return list;
-}
-
-export async function saveSharedOrder(orderData) {
-  const newOrder = normalizeOrder(orderData);
-
-  if (!SHARED_ORDERS_API_URL) {
-    const current = readBrowserCache();
-    const updated = [newOrder, ...current];
-    writeBrowserCache(updated);
-    return newOrder;
-  }
-
-  const current = await getSharedOrders().catch(() => readBrowserCache());
-  const updatedList = [newOrder, ...current];
-
-  const response = await fetch(SHARED_ORDERS_API_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      order: newOrder,
-      orders: updatedList,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Order save failed with status ${response.status}`);
-  }
-
-  writeBrowserCache(updatedList);
+  ordersArray.unshift(newOrder);
+  notifyListeners();
   return newOrder;
 }
 
-export async function deleteSharedOrder(orderNumber) {
-  const current = SHARED_ORDERS_API_URL
-    ? await getSharedOrders().catch(() => readBrowserCache())
-    : readBrowserCache();
-
-  const updatedList = current.filter(
-    (item) => item.orderNumber !== orderNumber
+export function deleteOrderFromArray(orderNumber) {
+  const index = ordersArray.findIndex(
+    (item) => item.orderNumber === orderNumber
   );
-
-  if (!SHARED_ORDERS_API_URL) {
-    writeBrowserCache(updatedList);
-    return updatedList;
+  if (index !== -1) {
+    ordersArray.splice(index, 1);
+    notifyListeners();
   }
+  return [...ordersArray];
+}
 
-  const response = await fetch(SHARED_ORDERS_API_URL, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      deleteOrderNumber: orderNumber,
-      orders: updatedList,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Order delete failed with status ${response.status}`);
-  }
-
-  writeBrowserCache(updatedList);
-  return updatedList;
+export function subscribeOrdersArray(listener) {
+  const handleChange = () => listener([...ordersArray]);
+  window.addEventListener(ORDERS_CHANGE_EVENT, handleChange);
+  return () => window.removeEventListener(ORDERS_CHANGE_EVENT, handleChange);
 }

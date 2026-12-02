@@ -7,6 +7,8 @@ import Menu from "./pages/Menu";
 import OrderPage from "./pages/OrderPage";
 import Reservation from "./pages/Reservation";
 import AdminOrders from "./pages/AdminOrders";
+import About from "./pages/About.jsx";
+
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -29,7 +31,7 @@ export default function App() {
             <Route path="/order" element={<OrderPage />} />
             <Route path="/order/:id" element={<OrderPage />} />
             <Route path="/reservation" element={<Reservation />} />
-            <Route path="/about" element={<Home />} />
+            <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Reservation />} />
             <Route path="/admin" element={<AdminOrders />} />
           </Routes>

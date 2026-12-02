@@ -1,5 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
-import { Coffee } from "lucide-react";
+import urbanCafeLogo from "../assets/urban-cafe-logo.jpeg";
 
 const navLinks = [
   { label: "Home", to: "/" },
@@ -17,9 +17,11 @@ export default function Navbar() {
           to="/"
           className="inline-flex items-center gap-2.5 text-[#1C1410] font-extrabold text-lg sm:text-xl tracking-tight shrink-0"
         >
-          <span className="w-9 h-9 rounded-xl bg-amber-700 text-white inline-flex items-center justify-center">
-            <Coffee className="w-5 h-5" />
-          </span>
+          <img
+            src={urbanCafeLogo}
+            alt="The Urban Cafe Logo"
+            className="w-10 h-10 rounded-xl object-contain bg-white border border-stone-200/90 p-0.5 shrink-0"
+          />
           <span>The Urban Cafe</span>
         </Link>
 

@@ -1,96 +1,75 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Lock,
   LogOut,
   Printer,
   Trash2,
   Receipt,
-  RefreshCw,
   X,
+  Search,
+  ShoppingBag,
+  Banknote,
+  TrendingUp,
+  User,
+  Phone,
+  MapPin,
 } from "lucide-react";
 import {
-  deleteSharedOrder,
-  getSharedOrders,
+  deleteOrderFromArray,
+  getOrdersFromArray,
+  subscribeOrdersArray,
 } from "../data/ordersStore";
 
 const ADMIN_USER = "admin";
 const ADMIN_PASS = "1234";
-const ADMIN_AUTH_KEY = "urban_cafe_admin_logged_in";
+
+const HEADER_IMAGE =
+  "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1600&q=80";
 
 export default function AdminOrders() {
-  const [isLoggedIn, setIsLoggedIn] = useState(
-    () => sessionStorage.getItem(ADMIN_AUTH_KEY) === "true"
-  );
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [credentials, setCredentials] = useState({
     username: "",
     password: "",
   });
   const [loginError, setLoginError] = useState("");
-  const [ordersList, setOrdersList] = useState([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [ordersList, setOrdersList] = useState(() => getOrdersFromArray());
+  const [searchTerm, setSearchTerm] = useState("");
   const [activeBill, setActiveBill] = useState(null);
 
-  const loadOrders = useCallback(async () => {
-    setLoadingOrders(true);
-    setLoadError("");
-    try {
-      const list = await getSharedOrders();
-      setOrdersList(Array.isArray(list) ? list : []);
-    } catch {
-      setLoadError("Shared orders load nahi ho sake. Endpoint/connection check karein.");
-    } finally {
-      setLoadingOrders(false);
-    }
+  useEffect(() => {
+    setOrdersList(getOrdersFromArray());
+    const unsubscribe = subscribeOrdersArray((latestList) => {
+      setOrdersList(latestList);
+    });
+    return unsubscribe;
   }, []);
 
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    loadOrders();
-
-    const intervalId = window.setInterval(() => {
-      getSharedOrders()
-        .then((list) => {
-          if (Array.isArray(list)) {
-            setOrdersList(list);
-          }
-        })
-        .catch(() => {});
-    }, 5000);
-
-    return () => window.clearInterval(intervalId);
-  }, [isLoggedIn, loadOrders]);
-
-  const handleLogin = async (e) => {
+  const handleLogin = (e) => {
     e.preventDefault();
     if (
       credentials.username.trim() === ADMIN_USER &&
       credentials.password === ADMIN_PASS
     ) {
-      sessionStorage.setItem(ADMIN_AUTH_KEY, "true");
       setIsLoggedIn(true);
       setLoginError("");
-      await loadOrders();
+      setOrdersList(getOrdersFromArray());
     } else {
-      setLoginError("Invalid username or password. (Use: admin / 1234)");
+      setLoginError("Invalid username or password. Use admin / 1234.");
     }
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem(ADMIN_AUTH_KEY);
     setIsLoggedIn(false);
     setActiveBill(null);
+    setSearchTerm("");
   };
 
-  const handleDelete = async (orderNumber) => {
-    try {
-      const updated = await deleteSharedOrder(orderNumber);
-      setOrdersList(updated);
-      if (activeBill?.orderNumber === orderNumber) {
-        setActiveBill(null);
-      }
-    } catch {
-      setLoadError("Order delete karne mein masla aaya.");
+  const handleDelete = (orderNumber) => {
+    const updated = deleteOrderFromArray(orderNumber);
+    setOrdersList(updated);
+    if (activeBill?.orderNumber === orderNumber) {
+      setActiveBill(null);
     }
   };
 
@@ -100,6 +79,29 @@ export default function AdminOrders() {
       window.print();
     }, 100);
   };
+
+  const stats = useMemo(() => {
+    const count = ordersList.length;
+    const revenue = ordersList.reduce(
+      (sum, item) => sum + (Number(item.totalAmount) || 0),
+      0
+    );
+    const avg = count > 0 ? Math.round(revenue / count) : 0;
+    return { count, revenue, avg };
+  }, [ordersList]);
+
+  const filteredOrders = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return ordersList;
+    return ordersList.filter((order) => {
+      return (
+        String(order.orderNumber || "").toLowerCase().includes(q) ||
+        String(order.customer?.fullName || "").toLowerCase().includes(q) ||
+        String(order.customer?.phone || "").toLowerCase().includes(q) ||
+        String(order.product?.name || "").toLowerCase().includes(q)
+      );
+    });
+  }, [ordersList, searchTerm]);
 
   return (
     <div className="w-full min-h-screen bg-[#FAF8F5] text-[#1C1410] text-left">
@@ -119,7 +121,7 @@ export default function AdminOrders() {
             width: 100%;
             max-width: 100% !important;
             margin: 0 !important;
-            padding: 20px !important;
+            padding: 24px !important;
             border: none !important;
             box-shadow: none !important;
             background: #ffffff !important;
@@ -130,39 +132,40 @@ export default function AdminOrders() {
         }
       `}</style>
 
-      <section className="no-print w-full bg-[#1C1410] text-white border-b border-amber-900/40">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Cafe Header Banner */}
+      <section className="no-print relative w-full min-h-[240px] sm:min-h-[280px] bg-[#1C1410] text-white border-b border-amber-900/40 overflow-hidden flex items-center">
+        <img
+          src={HEADER_IMAGE}
+          alt="The Urban Cafe Admin Dashboard"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-45 brightness-90"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#1C1410]/95 via-[#1C1410]/80 to-[#1C1410]/55"
+        />
+
+        <div className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-11 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
-              The Urban Cafe • Admin Panel
+            <span className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+              The Urban Cafe • Admin Dashboard
             </span>
-            <h1 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-              Orders List &amp; Bill Print
+            <h1 className="mt-1.5 text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+              Orders &amp; Billing
             </h1>
-            <p className="mt-2 text-sm text-stone-300">
-              All submitted orders across sessions. Print any order bill to send with delivery.
+            <p className="mt-2 text-sm sm:text-base text-stone-200 max-w-xl">
+              Review incoming orders from the shared array, manage entries, and print customer bills on demand.
             </p>
           </div>
 
           {isLoggedIn && (
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={loadOrders}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Refresh
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                Logout
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/15 text-white text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
           )}
         </div>
       </section>
@@ -170,21 +173,21 @@ export default function AdminOrders() {
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
         {!isLoggedIn ? (
           <div className="max-w-md mx-auto bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-sm">
-            <div className="flex items-center gap-3 mb-5">
-              <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 inline-flex items-center justify-center">
+            <div className="flex items-center gap-3.5 pb-5 border-b border-stone-100">
+              <span className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 inline-flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" />
               </span>
               <div>
                 <h2 className="text-xl font-extrabold text-[#1C1410]">
-                  Admin Login
+                  Admin Sign In
                 </h2>
-                <p className="text-xs text-stone-500">
-                  Login: <strong>admin</strong> / <strong>1234</strong>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Credentials: <strong>admin</strong> / <strong>1234</strong>
                 </p>
               </div>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="mt-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1.5">
                   Username
@@ -200,7 +203,7 @@ export default function AdminOrders() {
                     }))
                   }
                   placeholder="admin"
-                  className="w-full px-4 py-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-sm focus:outline-none focus:border-amber-600 focus:bg-white"
+                  className="w-full px-4 py-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-sm text-[#1C1410] focus:outline-none focus:border-amber-600 focus:bg-white transition"
                 />
               </div>
 
@@ -219,58 +222,59 @@ export default function AdminOrders() {
                     }))
                   }
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-sm focus:outline-none focus:border-amber-600 focus:bg-white"
+                  className="w-full px-4 py-3 rounded-xl bg-[#FAF8F5] border border-stone-300 text-sm text-[#1C1410] focus:outline-none focus:border-amber-600 focus:bg-white transition"
                 />
               </div>
 
               {loginError && (
-                <p className="text-xs font-semibold text-red-600">
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
                   {loginError}
-                </p>
+                </div>
               )}
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#1C1410] hover:bg-amber-700 text-white text-sm font-bold transition cursor-pointer"
+                className="w-full py-3.5 px-5 rounded-xl bg-[#1C1410] hover:bg-amber-700 text-white text-sm font-bold shadow-xs transition cursor-pointer"
               >
-                Login
+                Access Orders Panel
               </button>
             </form>
           </div>
         ) : (
           <div className="space-y-8">
+            {/* Printable Bill Card */}
             {activeBill && (
               <div
                 id="admin-order-bill-print"
-                className="max-w-2xl mx-auto bg-white rounded-3xl border-2 border-[#1C1410] p-6 sm:p-8 shadow-md space-y-5"
+                className="max-w-2xl mx-auto bg-white rounded-3xl border-2 border-[#1C1410] p-6 sm:p-8 shadow-md space-y-6"
               >
-                <div className="flex items-start justify-between gap-4 pb-4 border-b border-stone-200">
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-dashed border-stone-300">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-widest text-amber-700">
-                      The Urban Cafe • Order Bill
+                      The Urban Cafe • Official Bill
                     </span>
-                    <h2 className="text-2xl font-extrabold text-[#1C1410]">
-                      Bill #{activeBill.orderNumber}
+                    <h2 className="text-2xl font-extrabold text-[#1C1410] mt-0.5">
+                      Invoice #{activeBill.orderNumber}
                     </h2>
                     <p className="text-xs text-stone-500 mt-1">
-                      Tirath Power Plant Road, Chunian, Kasur • 03074436878 / 03296454008
+                      Tirath Power Plant Road, Chunian, Kasur • 03074436878 • 03296454008
                     </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setActiveBill(null)}
-                    aria-label="Close Bill"
-                    className="no-print p-2 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer"
+                    aria-label="Close Bill Preview"
+                    className="no-print p-2 rounded-xl text-stone-500 hover:bg-stone-100 hover:text-[#1C1410] transition cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold uppercase text-amber-700">
-                      Customer Info
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm">
+                  <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                      Customer Details
                     </p>
                     <p>
                       <strong>Name:</strong> {activeBill.customer?.fullName}
@@ -288,12 +292,12 @@ export default function AdminOrders() {
                     )}
                   </div>
 
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold uppercase text-amber-700">
-                      Order Info
+                  <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-stone-200/80 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                      Order Summary
                     </p>
                     <p>
-                      <strong>Date:</strong> {activeBill.placedAt}
+                      <strong>Placed:</strong> {activeBill.placedAt}
                     </p>
                     <p>
                       <strong>Item:</strong> {activeBill.product?.name}
@@ -304,111 +308,187 @@ export default function AdminOrders() {
                       </p>
                     )}
                     <p>
-                      <strong>Qty × Price:</strong> {activeBill.quantity} × Rs.{" "}
-                      {Number(activeBill.unitPrice || 0).toLocaleString()}
+                      <strong>Rate × Qty:</strong> Rs.{" "}
+                      {Number(activeBill.unitPrice || 0).toLocaleString()} ×{" "}
+                      {activeBill.quantity}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[#1C1410] text-white flex items-center justify-between">
-                  <span className="text-sm font-bold uppercase tracking-wider text-amber-300">
-                    Total Bill
+                <div className="p-4 sm:px-6 rounded-2xl bg-[#1C1410] text-white flex items-center justify-between">
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300">
+                    Grand Total
                   </span>
-                  <span className="text-xl font-extrabold">
+                  <span className="text-xl sm:text-2xl font-extrabold">
                     Rs. {Number(activeBill.totalAmount || 0).toLocaleString()}
                   </span>
                 </div>
 
-                <div className="no-print flex justify-end">
+                <div className="no-print flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <p className="text-xs text-stone-500">
+                    Good Food. Great Mood. • Thank you for ordering!
+                  </p>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold inline-flex items-center gap-2 shadow-xs transition cursor-pointer"
                   >
                     <Printer className="w-4 h-4" />
-                    Print Bill
+                    <span>Print Bill</span>
                   </button>
                 </div>
               </div>
             )}
 
-            <div className="no-print flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1410]">
-                All Orders ({ordersList.length})
-              </h2>
+            {/* Overview Stats */}
+            <div className="no-print grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+              <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center gap-4">
+                <span className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 inline-flex items-center justify-center shrink-0">
+                  <ShoppingBag className="w-5 h-5" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    Active Orders
+                  </p>
+                  <p className="text-2xl font-extrabold text-[#1C1410] mt-0.5">
+                    {stats.count}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center gap-4">
+                <span className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-800 inline-flex items-center justify-center shrink-0">
+                  <Banknote className="w-5 h-5" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    Total Order Value
+                  </p>
+                  <p className="text-2xl font-extrabold text-[#1C1410] mt-0.5">
+                    Rs. {stats.revenue.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-stone-200/90 p-5 shadow-xs flex items-center gap-4">
+                <span className="w-11 h-11 rounded-2xl bg-[#F6F1EA] text-[#1C1410] inline-flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-5 h-5 text-amber-700" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                    Average Order
+                  </p>
+                  <p className="text-2xl font-extrabold text-[#1C1410] mt-0.5">
+                    Rs. {stats.avg.toLocaleString()}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {loadError && (
-              <p className="no-print text-xs font-semibold text-red-600">
-                {loadError}
-              </p>
-            )}
-
-            {loadingOrders ? (
-              <div className="no-print bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-600">
-                Loading orders...
-              </div>
-            ) : ordersList.length === 0 ? (
-              <div className="no-print bg-white rounded-2xl border border-stone-200 p-10 text-center">
-                <Receipt className="w-10 h-10 text-stone-400 mx-auto mb-2" />
-                <p className="text-base font-bold text-[#1C1410]">
-                  No orders found yet
+            {/* Filter / Search Bar */}
+            <div className="no-print bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#1C1410]">
+                  Order Queue ({filteredOrders.length})
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Click Print Bill to generate a clean printable invoice for any order.
                 </p>
-                <p className="text-sm text-stone-500 mt-1">
-                  Orders placed from any browser or user will appear here after admin login.
+              </div>
+
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search order #, customer, phone, item..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-sm text-[#1C1410] placeholder:text-stone-400 focus:outline-none focus:border-amber-600 focus:bg-white transition"
+                />
+              </div>
+            </div>
+
+            {/* Orders List */}
+            {filteredOrders.length === 0 ? (
+              <div className="no-print bg-white rounded-3xl border border-stone-200/90 p-12 text-center shadow-xs">
+                <span className="w-12 h-12 rounded-2xl bg-[#FAF8F5] border border-stone-200 text-stone-400 inline-flex items-center justify-center mx-auto mb-3">
+                  <Receipt className="w-6 h-6" />
+                </span>
+                <p className="text-base font-extrabold text-[#1C1410]">
+                  {ordersList.length === 0
+                    ? "No orders in the array yet"
+                    : "No orders match your search"}
+                </p>
+                <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+                  {ordersList.length === 0
+                    ? "New customer orders from the menu will appear here automatically."
+                    : "Try clearing the search box to see all stored orders."}
                 </p>
               </div>
             ) : (
-              <div className="no-print grid grid-cols-1 gap-4">
-                {ordersList.map((order) => (
+              <div className="no-print space-y-4">
+                {filteredOrders.map((order) => (
                   <div
                     key={order.orderNumber}
-                    className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+                    className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-xs hover:border-amber-400/70 transition flex flex-col lg:flex-row lg:items-center justify-between gap-5"
                   >
-                    <div className="space-y-1.5 text-sm">
+                    <div className="space-y-2.5 text-sm">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#1C1410] text-amber-300">
+                        <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#1C1410] text-amber-300 tracking-wide">
                           {order.orderNumber}
                         </span>
-                        <span className="text-xs text-stone-500">
+                        <span className="text-xs font-medium text-stone-500">
                           {order.placedAt}
                         </span>
-                        <span className="text-sm font-extrabold text-amber-700">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200/80">
                           Rs. {Number(order.totalAmount || 0).toLocaleString()}
                         </span>
                       </div>
 
-                      <p className="font-bold text-base text-[#1C1410]">
-                        {order.product?.name}{" "}
-                        <span className="text-xs font-semibold text-stone-600">
-                          (Qty: {order.quantity}
+                      <div>
+                        <p className="font-extrabold text-base sm:text-lg text-[#1C1410]">
+                          {order.product?.name}
+                        </p>
+                        <p className="text-xs sm:text-sm text-stone-600 mt-0.5">
+                          Qty: <strong>{order.quantity}</strong> × Rs.{" "}
+                          {Number(order.unitPrice || 0).toLocaleString()}
                           {order.product?.packageType
-                            ? ` • ${order.product.packageType}`
+                            ? ` • Package: ${order.product.packageType}`
                             : ""}
-                          )
-                        </span>
-                      </p>
+                        </p>
+                      </div>
 
-                      <p className="text-stone-700">
-                        <strong>Customer:</strong> {order.customer?.fullName} •{" "}
-                        <strong>Phone:</strong> {order.customer?.phone}
-                      </p>
-                      <p className="text-stone-600">
-                        <strong>Address:</strong> {order.customer?.address}
-                        {order.customer?.notes
-                          ? ` • Notes: ${order.customer.notes}`
-                          : ""}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs sm:text-sm text-stone-700 pt-0.5">
+                        <span className="inline-flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                          <strong>{order.customer?.fullName}</strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                          {order.customer?.phone}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                          {order.customer?.address}
+                        </span>
+                      </div>
+
+                      {order.customer?.notes && (
+                        <p className="text-xs text-stone-500 bg-[#FAF8F5] border border-stone-200/70 rounded-xl px-3 py-2">
+                          <strong className="text-stone-700">Notes:</strong>{" "}
+                          {order.customer.notes}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-stone-100">
                       <button
                         type="button"
                         onClick={() => handlePrintOrderBill(order)}
-                        className="px-4 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-xs transition cursor-pointer"
                       >
                         <Printer className="w-4 h-4" />
-                        Print Bill
+                        <span>Print Bill</span>
                       </button>
 
                       <button
@@ -417,7 +497,7 @@ export default function AdminOrders() {
                         className="px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
-                        Delete
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>
