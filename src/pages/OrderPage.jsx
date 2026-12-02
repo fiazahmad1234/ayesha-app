@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Package, ShoppingBag } from "lucide-react";
 import { menuItems } from "../data/menuData";
-import { addOrderToArray } from "../data/ordersStore";
+import { saveSharedOrder } from "../data/ordersStore";
 
 export default function OrderPage() {
   const { id } = useParams();
@@ -33,10 +33,13 @@ export default function OrderPage() {
     notes: "",
   });
   const [submittedOrder, setSubmittedOrder] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   useEffect(() => {
     setQuantity(1);
     setSubmittedOrder(null);
+    setSubmitError("");
   }, [selectedProduct.id]);
 
   const unitPrice = Number(selectedProduct.price) || 0;
@@ -47,29 +50,32 @@ export default function OrderPage() {
     setCustomer((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    const orderRecord = {
-      orderNumber: `ORD-${Date.now().toString().slice(-6)}`,
-      placedAt: new Date().toLocaleString(),
-      product: {
-        id: selectedProduct.id,
-        name: selectedProduct.name,
-        category: selectedProduct.category,
-        packageType: selectedProduct.packageType || "",
-      },
-      quantity,
-      unitPrice,
-      totalAmount,
-      customer: { ...customer },
-    };
+    setSubmitting(true);
+    setSubmitError("");
 
-    addOrderToArray(orderRecord);
-    setSubmittedOrder(orderRecord);
+    try {
+      const saved = await saveSharedOrder({
+        product: selectedProduct,
+        quantity,
+        unitPrice,
+        totalAmount,
+        customer,
+      });
+      setSubmittedOrder(saved);
+    } catch {
+      setSubmitError(
+        "Order save karne mein masla aaya. Baraye meharbani dobara koshish karein."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleNewOrder = () => {
     setSubmittedOrder(null);
+    setSubmitError("");
     setQuantity(1);
     setCustomer({
       fullName: "",
@@ -189,13 +195,19 @@ export default function OrderPage() {
                   Order Placed Successfully
                 </h2>
                 <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
-                  Order <strong className="text-[#1C1410]">#{submittedOrder.orderNumber}</strong>{" "}
-                  for <strong className="text-[#1C1410]">{submittedOrder.customer.fullName}</strong>{" "}
+                  Order{" "}
+                  <strong className="text-[#1C1410]">
+                    #{submittedOrder.orderNumber}
+                  </strong>{" "}
+                  for{" "}
+                  <strong className="text-[#1C1410]">
+                    {submittedOrder.customer.fullName}
+                  </strong>{" "}
                   ({submittedOrder.quantity} × {submittedOrder.product.name} —{" "}
                   <strong className="text-amber-700">
                     Rs. {submittedOrder.totalAmount.toLocaleString()}
                   </strong>
-                  ) store ho chuka hai.
+                  ) darj ho chuka hai.
                 </p>
                 <div className="pt-3 flex flex-wrap justify-center gap-3">
                   <button
@@ -283,12 +295,21 @@ export default function OrderPage() {
                   />
                 </div>
 
+                {submitError && (
+                  <p className="text-xs font-semibold text-red-600">
+                    {submitError}
+                  </p>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                  disabled={submitting}
+                  className="w-full py-3.5 px-6 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  Submit Order — Rs. {totalAmount.toLocaleString()}
+                  {submitting
+                    ? "Submitting Order..."
+                    : `Submit Order — Rs. ${totalAmount.toLocaleString()}`}
                 </button>
               </form>
             )}

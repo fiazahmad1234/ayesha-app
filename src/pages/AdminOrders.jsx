@@ -1,11 +1,19 @@
-import { useState } from "react";
-import { Lock, LogOut, Printer, Trash2, Receipt, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ordersArray,
-  removeOrderFromArray,
+  Lock,
+  LogOut,
+  Printer,
+  Trash2,
+  Receipt,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import {
+  deleteSharedOrder,
+  getSharedOrders,
 } from "../data/ordersStore";
 
-const ADMIN_USER = "fiaz";
+const ADMIN_USER = "admin";
 const ADMIN_PASS = "1234";
 const ADMIN_AUTH_KEY = "urban_cafe_admin_logged_in";
 
@@ -18,10 +26,42 @@ export default function AdminOrders() {
     password: "",
   });
   const [loginError, setLoginError] = useState("");
-  const [ordersList, setOrdersList] = useState(() => [...ordersArray]);
+  const [ordersList, setOrdersList] = useState([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [activeBill, setActiveBill] = useState(null);
 
-  const handleLogin = (e) => {
+  const loadOrders = useCallback(async () => {
+    setLoadingOrders(true);
+    setLoadError("");
+    try {
+      const list = await getSharedOrders();
+      setOrdersList(Array.isArray(list) ? list : []);
+    } catch {
+      setLoadError("Shared orders load nahi ho sake. Endpoint/connection check karein.");
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    loadOrders();
+
+    const intervalId = window.setInterval(() => {
+      getSharedOrders()
+        .then((list) => {
+          if (Array.isArray(list)) {
+            setOrdersList(list);
+          }
+        })
+        .catch(() => {});
+    }, 5000);
+
+    return () => window.clearInterval(intervalId);
+  }, [isLoggedIn, loadOrders]);
+
+  const handleLogin = async (e) => {
     e.preventDefault();
     if (
       credentials.username.trim() === ADMIN_USER &&
@@ -30,7 +70,7 @@ export default function AdminOrders() {
       sessionStorage.setItem(ADMIN_AUTH_KEY, "true");
       setIsLoggedIn(true);
       setLoginError("");
-      setOrdersList([...ordersArray]);
+      await loadOrders();
     } else {
       setLoginError("Invalid username or password. (Use: admin / 1234)");
     }
@@ -42,11 +82,15 @@ export default function AdminOrders() {
     setActiveBill(null);
   };
 
-  const handleDelete = (orderNumber) => {
-    removeOrderFromArray(orderNumber);
-    setOrdersList([...ordersArray]);
-    if (activeBill?.orderNumber === orderNumber) {
-      setActiveBill(null);
+  const handleDelete = async (orderNumber) => {
+    try {
+      const updated = await deleteSharedOrder(orderNumber);
+      setOrdersList(updated);
+      if (activeBill?.orderNumber === orderNumber) {
+        setActiveBill(null);
+      }
+    } catch {
+      setLoadError("Order delete karne mein masla aaya.");
     }
   };
 
@@ -96,19 +140,29 @@ export default function AdminOrders() {
               Orders List &amp; Bill Print
             </h1>
             <p className="mt-2 text-sm text-stone-300">
-              All submitted orders in one place. Print any order bill to send with delivery.
+              All submitted orders across sessions. Print any order bill to send with delivery.
             </p>
           </div>
 
           {isLoggedIn && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={loadOrders}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </button>
+            </div>
           )}
         </div>
       </section>
@@ -125,7 +179,7 @@ export default function AdminOrders() {
                   Admin Login
                 </h2>
                 <p className="text-xs text-stone-500">
-                  Login: <strong>abc</strong> / <strong>mdf</strong>
+                  Login: <strong>admin</strong> / <strong>1234</strong>
                 </p>
               </div>
             </div>
@@ -284,14 +338,24 @@ export default function AdminOrders() {
               </h2>
             </div>
 
-            {ordersList.length === 0 ? (
+            {loadError && (
+              <p className="no-print text-xs font-semibold text-red-600">
+                {loadError}
+              </p>
+            )}
+
+            {loadingOrders ? (
+              <div className="no-print bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-600">
+                Loading orders...
+              </div>
+            ) : ordersList.length === 0 ? (
               <div className="no-print bg-white rounded-2xl border border-stone-200 p-10 text-center">
                 <Receipt className="w-10 h-10 text-stone-400 mx-auto mb-2" />
                 <p className="text-base font-bold text-[#1C1410]">
-                  No orders in array yet
+                  No orders found yet
                 </p>
                 <p className="text-sm text-stone-500 mt-1">
-                  Orders placed by users will appear here after admin login.
+                  Orders placed from any browser or user will appear here after admin login.
                 </p>
               </div>
             ) : (
