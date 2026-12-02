@@ -3,7 +3,16 @@ import { Search, SlidersHorizontal } from "lucide-react";
 import { menuItems } from "../data/menuData";
 import MenuCard from "../components/MenuCard";
 
-const categories = ["All", "Shoma", "Bottle", "Lack Piece", "Anda", "Bundle"];
+const categories = [
+  "All",
+  "Deals",
+  "Pizza",
+  "Burgers",
+  "Rolls & Wraps",
+  "Appetizers & Chicken",
+  "Pasta",
+  "Special Items",
+];
 
 export default function Menu() {
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -12,11 +21,11 @@ export default function Menu() {
   const filteredItems = menuItems.filter((item) => {
     const matchesCategory =
       selectedCategory === "All" || item.category === selectedCategory;
+    const query = searchQuery.toLowerCase();
     const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.packageType &&
-        item.packageType.toLowerCase().includes(searchQuery.toLowerCase()));
+      item.name.toLowerCase().includes(query) ||
+      item.description.toLowerCase().includes(query) ||
+      (item.packageType && item.packageType.toLowerCase().includes(query));
     return matchesCategory && matchesSearch;
   });
 
@@ -26,13 +35,13 @@ export default function Menu() {
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="text-left">
             <span className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
-              The Urban Cafe Kitchen &amp; Roastery
+              The Urban Cafe • Good Food. Great Mood.
             </span>
             <h1 className="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
               Our Menu
             </h1>
             <p className="mt-3 text-sm sm:text-base text-stone-300 max-w-2xl leading-relaxed">
-              Prepared fresh throughout the day using locally sourced ingredients and specialty beans.
+              Deals, pizzas, burgers, rolls &amp; wraps, appetizers, pasta, and special items prepared fresh.
             </p>
           </div>
 
@@ -60,7 +69,7 @@ export default function Menu() {
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
                     active
                       ? "bg-[#1C1410] text-amber-300 shadow-xs"
                       : "bg-[#F6F1EA] text-stone-700 hover:bg-amber-100/80 hover:text-[#1C1410]"
@@ -78,7 +87,7 @@ export default function Menu() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search shoma, bottle, lack piece, anda..."
+              placeholder="Search deal, pizza, zinger, roll..."
               className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-sm text-[#1C1410] placeholder:text-stone-400 focus:outline-none focus:border-amber-600"
             />
           </div>
