@@ -9,6 +9,8 @@ const navLinks = [
   { label: "About", to: "/about" },
   { label: "Contact", to: "/contact" },
   { label: "Admin", to: "/admin" },
+    { label: "Order", to: "/self-order" },
+
 ];
 
 export default function Navbar() {

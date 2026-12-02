@@ -8,7 +8,7 @@ import OrderPage from "./pages/OrderPage";
 import Reservation from "./pages/Reservation";
 import AdminOrders from "./pages/AdminOrders";
 import About from "./pages/About.jsx";
-
+import SelfOrderBill from "./pages/SelfOrderBill";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -34,6 +34,7 @@ export default function App() {
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Reservation />} />
             <Route path="/admin" element={<AdminOrders />} />
+             <Route path="/self-order" element={<SelfOrderBill />} />
           </Routes>
         </main>
         <Footer />
